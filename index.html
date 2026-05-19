@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🧵 Yarn Production Tracker - Smart Auto-Save</title>
+       <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 16px; }
+        .container { margin: 0 auto; background: white; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); padding: 10px; overflow: hidden; }
+        .header { background: linear-gradient(125deg, #1f4e78 0%, #2c5aa0 100%); color: white; padding: 5px; text-align: center; position: relative; }
+        .header h1 { font-size: 2.0em; margin-bottom: 10px; }
+        .header p { font-size: 1.1em; opacity: 0.9; }
+        .setup-badge { position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.2); padding: 10px 15px; border-radius: 10px; font-size: 1em; cursor: pointer; border: 1px solid white; color: white; }
+        .setup-badge:hover { background: rgba(255,255,255,0.3); }
+        .setup-badge.configured { background: #4CAF50; }
+        .content { padding: 10px; }
+        .search-section { margin-bottom: 10px; background: #f8f9fa; padding: 8px; border-radius: 4px; display: flex; gap: 6px; align-items: flex-end; flex-wrap: nowrap; overflow-x: auto; }
+        .input-section { display: flex; gap: 6px; margin-bottom: 10px; background: #f8f9fa; padding: 10px; border-radius: 4px; overflow-x: auto; align-items: flex-end; flex-wrap: nowrap; }
+        .input-group { display: flex; flex-direction: column; min-width: fit-content; flex-shrink: 0; }
+        .input-group label { font-weight: 600; margin-bottom: 4px; color: #1f4e78; font-size: 0.80em; white-space: nowrap; }
+        .input-group input { padding: 6px 8px; border: 2px solid #e0e0e0; border-radius: 4px; font-size: 0.9em; transition: border-color 0.3s; min-height: 32px; }
+        .input-group:nth-child(1) input { width: 130px; }
+        .input-group:nth-child(2) input { width: 120px; }
+        .input-group:nth-child(3) input { width: 90px; }
+        .input-group:nth-child(4) input { width: 90px; }
+        .input-group:nth-child(5) input { width: 120px; }
+        .input-group:nth-child(6) input { width: 100px; }
+        .input-group:nth-child(7) input { width: 100px; }
+        .input-group:nth-child(8) input { width: 110px; }
+        .input-group:nth-child(9) input { width: 120px; }
+        .input-group input:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+        button { padding: 8px 12px; border: none; border-radius: 5px; font-size: 1em; font-weight: 600; cursor: pointer; transition: all 0.3s; }
+        .btn-search { background: #667eea; color: white; padding: 6px 16px; align-self: flex-end; min-height: 32px; }
+        .btn-search:hover { background: #764ba2; }
+        .btn-clear-search { background: #999; color: white; padding: 6px 16px; align-self: flex-end; min-height: 32px; }
+        .btn-clear-search:hover { background: #666; }
+        .btn-clear { padding: 6px 16px; background: #ff00ff; font-size: 14px; align-self: flex-end; border-radius: 4px; min-height: 32px; color: white; }
+        .btn-clear:hover { background: #d0d0d0; color: #333; }
+        .table-section { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 15px; }
+        thead { background: #1f4e78; color: white; position: sticky; top: 0; }
+        th { padding: 10px; text-align: center; font-weight: 600; border: 1px solid #e0e0e0; font-size: 14px; }
+        td { padding: 2px 4px; text-align: center; border: 1px solid #e0e0e0; font-weight: 600; font-size: 15px; }
+        tbody tr:nth-child(odd) { background: #f9f9f9; }
+        tbody tr:hover { background: #f0f0f0; }
+        .green  { background-color: #00B050; color: white; }
+        .yellow { background-color: #FFFF00; color: #000; }
+        .red    { background-color: #FF0000; color: white; }
+        .blank  { background-color: #e8e8e8; color: #bbb; }
+        .action-buttons { display: flex; gap: 20px; justify-content: center; }
+        .edit-btn, .delete-btn { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85em; font-weight: 600; }
+        .edit-btn   { background: #2196F3; color: white; }
+        .edit-btn:hover { background: #0b7dda; }
+        .delete-btn { background: #ff4444; color: white; }
+        .delete-btn:hover { background: #cc0000; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-bottom: 1rem; margin-top: 10px; }
+        .stat-card { background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); color: whitesmoke; padding: 8px 10px; border-radius: 8px; text-align: center; }
+        .stat-label { font-size: 16px; color: whitesmoke; margin-bottom: 3px; font-weight: 350; }
+        .stat-value { font-size: 22px; font-weight: 400; color: white; }
+        .empty-message { text-align: center; padding: 40px; color: #999; font-size: 1.1em; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); overflow-y: auto; }
+        .modal-content { background-color: white; margin: 5% auto; padding: 30px; border-radius: 12px; width: 90%; max-width: 500px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+        .modal-header { font-size: 1.5em; font-weight: bold; margin-bottom: 25px; color: #1f4e78; border-bottom: 2px solid #667eea; padding-bottom: 10px; }
+        .edit-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .edit-input-group { display: flex; flex-direction: column; }
+        .edit-input-group label { font-weight: 600; margin-bottom: 8px; color: #1f4e78; font-size: 0.95em; }
+        .edit-input-group input { padding: 12px; border: 2px solid #e0e0e0; border-radius: 6px; font-size: 1em; transition: all 0.3s; }
+        .edit-input-group input:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+        .modal-buttons { display: flex; gap: 10px; margin-top: 25px; justify-content: flex-end; }
+        .modal-buttons button { padding: 12px 24px; min-width: 120px; }
+        .btn-save   { background: #4CAF50; color: white; }
+        .btn-save:hover { background: #45a049; }
+        .btn-cancel { background: #e0e0e0; color: #333; }
+        .btn-cancel:hover { background: #d0d0d0; }
+        .balance-display { grid-column: 1 / -1; background: #f0f8ff; padding: 10px; border-radius: 6px; margin-top: 5px; }
+        .balance-value { font-size: 1.2em; color: #667eea; font-weight: bold; margin-top: 5px; }
+        .loading-spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid #f3f3f3; border-top: 3px solid #667eea; border-radius: 50%; animation: spin 1s linear infinite; margin-right: 10px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .auto-save-indicator { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px; border-radius: 20px; font-weight: 600; font-size: 0.9em; display: none; z-index: 999; }
+        .auto-save-indicator.saving { background: #ffeb3b; color: #333; display: flex; align-items: center; gap: 10px; }
+        .auto-save-indicator.success { background: #4CAF50; color: white; display: block; }
+        .auto-save-indicator.error   { background: #ff5252; color: white; display: block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧵 Planning Dashboard</h1>
+            <p>SHAHI EXPORTS PRIVATE LIMITED-TIRUPUR</p>
+            <div class="setup-badge" id="setupBadge" onclick="openSetupModal()">⚙️ Setup Google Sheet</div>
+        </div>
+
+        <div class="content">
+            <div class="success-banner" id="successBanner"></div>
+
+            <div class="search-section">
+                <div class="input-group">
+                    <label>🔍 Search by Date</label>
+                    <input type="text" id="searchInput" placeholder="Search">
+                </div>
+                <button class="btn-search" onclick="performSearch()">Search</button>
+                <button class="btn-clear-search" onclick="clearSearch()">✕ Clear</button>
+                <button class="btn-clear" onclick="clearAllData()">🗑️ Clear All</button>
+            </div>
+
+            <div class="input-section">
+                <div class="input-group">
+                    <label>📅 Entry Date</label>
+                    <input type="date" id="entrydate" placeholder="Enter Date" tabindex="1">
+                </div>
+                <div class="input-group">
+                    <label>📅 Schedule Date</label>
+                    <input type="date" id="scheduledate" placeholder="Schedule Date" tabindex="2">
+                </div>
+                <div class="input-group">
+                    <label>M/C No</label>
+                    <input type="text" id="mcno" placeholder="" tabindex="3" list="mcnos" autocomplete="off">
+                    <datalist id="mcnos"></datalist>
+                </div>
+                <div class="input-group">
+                    <label>Dia</label>
+                    <input type="number" id="dia" placeholder="" tabindex="4">
+                </div>
+                <div class="input-group">
+                    <label>G.G</label>
+                    <input type="number" id="gg" placeholder="" tabindex="5">
+                </div>
+                <div class="input-group">
+                    <label>Item No</label>
+                    <input type="text" id="itemno" placeholder="" tabindex="6" autocomplete="off">
+                </div>
+                <div class="input-group">
+                    <label>M/C Type</label>
+                    <input list="mctypes" id="mctype" name="mctype" placeholder="" tabindex="7">
+                    <datalist id="mctypes">
+                        <option value="Auto Stripe">
+                        <option value="Tubular">
+                        <option value="Fleece">
+                        <option value="Rib">
+                        <option value="Open width">
+                        <option value="Interlock">
+                    </datalist>
+                </div>
+                <div class="input-group">
+                    <label>Order Qty</label>
+                    <input type="number" id="orderqty" placeholder="" tabindex="8">
+                </div>
+                <div class="input-group">
+                    <label>Yarn Rcvd</label>
+                    <input type="number" id="yarnreceived" placeholder="" tabindex="9">
+                </div>
+                <div class="input-group">
+                    <label>Capacity</label>
+                    <input type="number" id="capacity" placeholder="" tabindex="10">
+                </div>
+            </div>
+
+            <div class="stats" id="statsSection" style="display: none;">
+                <div class="stat-card">
+                    <div class="stat-label">Total Machines</div>
+                    <div class="stat-value" id="totalMachines">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Orders</div>
+                    <div class="stat-value" id="totalOrders">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Received</div>
+                    <div class="stat-value" id="totalReceived">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Total Balance</div>
+                    <div class="stat-value" id="totalBalance">0</div>
+                </div>
+            </div>
+
+            <div class="table-section">
+                <table id="dataTable">
+                    <thead id="tableHead">
+                        <tr id="headerRow">
+                            <th>📅 Entry Date</th>
+                            <th>📅 Schedule Date</th>
+                            <th>M/C No</th>
+                            <th>Dia</th>
+                            <th>G.G</th>
+                            <th>Item No</th>
+                            <th>M/C Type</th>
+                            <th>Order Qty</th>
+                            <th>Yarn Received</th>
+                            <th>Balance</th>
+                            <th>Capacity</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <tr>
+                            <td colspan="40" class="empty-message">📭 No data added yet. Add a machine to get started!</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="setupModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">⚙️ Setup Google Sheet (One-Time Only)</div>
+            <div class="info-box">
+                <strong>📝 How it works:</strong><br><br>
+                Enter your Google Sheet ID once.
+            </div>
+            <div class="input-section">
+                <div class="input-group">
+                    <label>📋 Your Google Sheet ID</label>
+                    <input type="text" id="setup-sheet-id" placeholder="Copy from: /d/PASTE_HERE/edit">
+                </div>
+            </div>
+            <div class="info-box" style="background: #fff3cd; border-left-color: #ffc107; color: #856404; margin-bottom: 20px;">
+                <strong>🔍 Where to find your Sheet ID:</strong><br><br>
+                1. Open your Google Sheet<br>
+                2. Look at the URL in the address bar<br>
+                3. Find the part between <code>/d/</code> and <code>/edit</code><br><br>
+                <strong>Example URL:</strong><br>
+                <code style="background: white; padding: 10px 14px; border-radius: 13px;">
+                    https://docs.google.com/spreadsheets/d/<span style="color: #ff0000; font-weight: bold;">1a2b3c4d5e6f7g8h9i0j</span>/edit
+                </code><br><br>
+            </div>
+            <div class="modal-buttons">
+                <button class="btn-cancel" onclick="closeSetupModal()">Cancel</button>
+                <button class="btn-save" onclick="saveSheetId()">Save & Connect</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="editModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">✏️ Edit Machine Data</div>
+            <div class="edit-form-grid">
+                <div class="edit-input-group">
+                    <label>📅 Entry Date</label>
+                    <input type="date" id="modal-entrydate" placeholder="Date">
+                </div>
+                <div class="edit-input-group">
+                    <label>📅 Schedule Start Date (When Production Starts)</label>
+                    <input type="date" id="modal-scheduledate" placeholder="Schedule Start Date">
+                </div>
+                <div class="edit-input-group">
+                    <label>M/C No <span style="color: #ff0000;">*</span></label>
+                    <input type="text" id="modal-mcno" placeholder="Machine Number" required>
+                </div>
+                <div class="edit-input-group">
+                    <label>Item No</label>
+                    <input type="text" id="modal-itemno" placeholder="Item Number">
+                </div>
+                <div class="edit-input-group">
+                    <label>Dia (Diameter)</label>
+                    <input type="number" id="modal-dia" placeholder="Diameter">
+                </div>
+                <div class="edit-input-group">
+                    <label>G.G (Gauge)</label>
+                    <input type="number" id="modal-gg" placeholder="Gauge">
+                </div>
+                <div class="edit-input-group">
+                    <label>M/C Type</label>
+                    <input type="text" id="modal-mctype" placeholder="Machine Type">
+                </div>
+                <div class="edit-input-group">
+                    <label>Order Qty (kg) <span style="color: #ff0000;">*</span></label>
+                    <input type="number" id="modal-orderqty" placeholder="Order Quantity" required>
+                </div>
+                <div class="edit-input-group">
+                    <label>Yarn Received (kg) <span style="color: #ff0000;">*</span></label>
+                    <input type="number" id="modal-yarnreceived" placeholder="Yarn Received" required>
+                </div>
+                <div class="edit-input-group">
+                    <label>M/C Capacity (kg/day) <span style="color: #ff0000;">*</span></label>
+                    <input type="number" id="modal-capacity" placeholder="Machine Capacity" required>
+                </div>
+                <div class="edit-input-group balance-display">
+                    <label style="color: #1f4e78; font-weight: 700;">Balance Yarn (Auto-calculated):</label>
+                    <div class="balance-value" id="balanceDisplay">0 kg</div>
+                </div>
+            </div>
+            <div class="modal-buttons">
+                <button class="btn-cancel" onclick="closeEditModal()">Cancel</button>
+                <button class="btn-save" onclick="saveEdit()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="auto-save-indicator" id="autoSaveIndicator"></div>
+
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwTyPPW4KjozZbhHgiP7-HCPB5EjOQoIRzi9YnG7jhc2412Bw0PWmv1fBBa91q1l0gJ/exec';
+        let machineData = [];
+        let editingId = null;
+        let filteredIndices = null;
+        let startDate = null;
+        let sheetId = '16cAK_IOwIzIkApitUkte3P3dwd7W1WnZziEBBO2v5s4';
+        localStorage.setItem('googleSheetId', sheetId);
+
+        function initializeDatePicker() {
+            const today = new Date();
+            const formattedDate = today.toISOString().split('T')[0];
+            document.getElementById('entrydate').value = formattedDate;
+            document.getElementById('scheduledate').value = formattedDate;
+            updateTableHeaders();
+            checkSheetIdStatus();
+        }
+
+        function checkSheetIdStatus() {
+            const badge = document.getElementById('setupBadge');
+            if (sheetId) {
+                badge.classList.add('configured');
+                badge.textContent = '✅ Google Sheet Connected';
+            } else {
+                badge.classList.remove('configured');
+                badge.textContent = '⚙️ Setup Google Sheet';
+            }
+        }
+
+        function openSetupModal() {
+            document.getElementById('setupModal').style.display = 'block';
+            document.getElementById('setup-sheet-id').focus();
+            if (sheetId) {
+                document.getElementById('setup-sheet-id').value = sheetId;
+            }
+        }
+
+        function closeSetupModal() {
+            document.getElementById('setupModal').style.display = 'none';
+        }
+
+        function saveSheetId() {
+            const newSheetId = document.getElementById('setup-sheet-id').value.trim();
+            if (!newSheetId) {
+                alert('⚠️ Please enter your Google Sheet ID!');
+                return;
+            }
+            sheetId = newSheetId;
+            localStorage.setItem('googleSheetId', sheetId);
+            alert('✅ Google Sheet connected!\n\nNow when you add machines, they will automatically save to your Google Sheet.');
+            closeSetupModal();
+            checkSheetIdStatus();
+        }
+
+        function updateTableHeaders() {
+            const today = new Date();
+            const headerRow = document.getElementById('headerRow');
+            while (headerRow.children.length > 12) {
+                headerRow.removeChild(headerRow.lastElementChild);
+            }
+            for (let i = 0; i < 30; i++) {
+                const currentDate = new Date(today);
+                currentDate.setDate(currentDate.getDate() + i);
+                const monthName = currentDate.toLocaleString('default', { month: 'short' });
+                const day = currentDate.getDate();
+                const th = document.createElement('th');
+                th.textContent = `${monthName} ${day}`;
+                headerRow.insertBefore(th, headerRow.lastElementChild);
+            }
+            renderTable();
+        }
+
+        function calculateDailyProduction(dayNum, orderQty, yarnReceived, capacity, entryDate, scheduleDate) {
+            if (!capacity || capacity === 0) return 0;
+
+            const today = new Date();
+            const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+            const columnDate = new Date(todayMidnight);
+            columnDate.setDate(todayMidnight.getDate() + (dayNum - 1));
+
+            const sp = scheduleDate.split('-');
+            const scheduleMidnight = new Date(parseInt(sp[0]), parseInt(sp[1]) - 1, parseInt(sp[2]));
+
+            if (columnDate < scheduleMidnight) return 0;
+
+            const daysSinceSchedule = Math.round((columnDate - scheduleMidnight) / (1000 * 60 * 60 * 24));
+
+            const balanceYarn = orderQty - yarnReceived;
+            const daysWithReceivedYarn = Math.floor(yarnReceived / capacity);
+            const remainingReceivedYarn = yarnReceived % capacity;
+
+            if (daysSinceSchedule < daysWithReceivedYarn) return capacity;
+
+            if (daysSinceSchedule === daysWithReceivedYarn && remainingReceivedYarn > 0) return remainingReceivedYarn;
+
+            const startBalanceDay = daysWithReceivedYarn + (remainingReceivedYarn > 0 ? 1 : 0);
+            if (daysSinceSchedule >= startBalanceDay) {
+                const daysIntoBalance = daysSinceSchedule - startBalanceDay;
+                const usedInBalance = daysIntoBalance * capacity;
+                if (usedInBalance >= balanceYarn) return 0;
+                return Math.min(capacity, balanceYarn - usedInBalance);
+            }
+
+            return 0;
+        }
+
+        function getColorClass(dayNum, orderQty, yarnReceived, capacity, qty, entryDate, scheduleDate) {
+            if (!capacity || capacity === 0) return 'blank';
+
+            const today = new Date();
+            const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+            const columnDate = new Date(todayMidnight);
+            columnDate.setDate(todayMidnight.getDate() + (dayNum - 1));
+
+            const sp = scheduleDate.split('-');
+            const scheduleMidnight = new Date(parseInt(sp[0]), parseInt(sp[1]) - 1, parseInt(sp[2]));
+
+            if (columnDate < scheduleMidnight) return 'blank';
+            if (qty === 0) return 'red';
+
+            const daysSinceSchedule = Math.round((columnDate - scheduleMidnight) / (1000 * 60 * 60 * 24));
+
+            const daysWithReceivedYarn = Math.floor(yarnReceived / capacity);
+            const remainingReceivedYarn = yarnReceived % capacity;
+            const startBalanceDay = daysWithReceivedYarn + (remainingReceivedYarn > 0 ? 1 : 0);
+
+            if (daysSinceSchedule < daysWithReceivedYarn) return 'green';
+            if (daysSinceSchedule === daysWithReceivedYarn && remainingReceivedYarn > 0) return 'green';
+            if (daysSinceSchedule >= startBalanceDay && qty > 0) return 'yellow';
+
+            return 'red';
+        }
+
+        function showAutoSaveIndicator(type, message) {
+            const indicator = document.getElementById('autoSaveIndicator');
+            indicator.className = `auto-save-indicator ${type}`;
+            if (type === 'saving') {
+                indicator.innerHTML = `<span class="loading-spinner"></span>${message}`;
+            } else {
+                indicator.textContent = message;
+            }
+            if (type !== 'saving') {
+                setTimeout(() => { indicator.style.display = 'none'; }, 3000);
+            }
+        }
+
+        function autoSaveToGoogleSheets(operation = 'ADD') {
+            if (!sheetId) {
+                showAutoSaveIndicator('error', '❌ Setup Google Sheet first!');
+                return;
+            }
+            if (machineData.length === 0 && operation === 'ADD') return;
+            showAutoSaveIndicator('saving', 'Saving to Google Sheets...');
+            const dataToSend = {
+                action: operation,
+                sheetId: sheetId,
+                machineData: machineData.map((data) => ({
+                    id: data.id,
+                    date: data.date || '',
+                    originalDate: data.originalDate || data.date || '',
+                    scheduledate: data.scheduledate || '',
+                    mcno: data.mcno,
+                    itemno: data.itemno || '',
+                    dia: data.dia || '',
+                    gg: data.gg || '',
+                    mctype: data.mctype || '',
+                    orderqty: data.orderqty,
+                    originalYarnreceived: data.originalYarnreceived !== undefined ? data.originalYarnreceived : data.yarnreceived,
+                    yarnreceived: data.yarnreceived,
+                    balance: data.balance,
+                    capacity: data.capacity
+                }))
+            };
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify(dataToSend)
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success) {
+                    showAutoSaveIndicator('success', '✅ Saved to Google Sheets!');
+                } else {
+                    showAutoSaveIndicator('error', '❌ Save failed - Check console');
+                    console.error('Save error:', result.error);
+                }
+            })
+            .catch(error => {
+                showAutoSaveIndicator('error', '❌ Connection error');
+                console.error('Fetch error:', error);
+            });
+        }
+
+        function clearAllData() {
+            if (!confirm('⚠️ Are you sure you want to DELETE ALL data?\n\nThis action cannot be undone!')) return;
+            machineData = [];
+            renderTable();
+            updateStats();
+            if (sheetId) {
+                showAutoSaveIndicator('saving', 'Clearing data from Google Sheets...');
+                fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'CLEAR', sheetId: sheetId })
+                })
+                .then(response => response.json())
+                .then(result => {
+                    if (result.success) {
+                        showAutoSaveIndicator('success', '✅ All data cleared!');
+                    } else {
+                        showAutoSaveIndicator('error', '❌ Clear failed');
+                    }
+                })
+                .catch(() => showAutoSaveIndicator('error', '❌ Connection error'));
+            }
+        }
+
+        function addRow() {
+            const entrydate = document.getElementById('entrydate').value;
+            const scheduledate = document.getElementById('scheduledate').value;
+            const mcno = document.getElementById('mcno').value.trim();
+            const itemno = document.getElementById('itemno').value.trim();
+            const dia = document.getElementById('dia').value;
+            const gg = document.getElementById('gg').value;
+            const mctype = document.getElementById('mctype').value;
+            const orderqty = parseFloat(document.getElementById('orderqty').value);
+            const yarnreceived = parseFloat(document.getElementById('yarnreceived').value) || 0;
+            const capacity = parseFloat(document.getElementById('capacity').value);
+
+            if (!mcno || !orderqty || !capacity || isNaN(orderqty) || isNaN(capacity)) {
+                alert('⚠️ Please fill in: Machine No, Order Qty, and Capacity!');
+                return;
+            }
+            if (yarnreceived > orderqty) {
+                alert('⚠️ Yarn Received cannot exceed Order Qty!');
+                return;
+            }
+            if (!sheetId) {
+                alert('⚠️ Please setup your Google Sheet first!\n\nClick the "⚙️ Setup Google Sheet" button at the top.');
+                return;
+            }
+
+            const balance = orderqty - yarnreceived;
+            const data = {
+                id: Date.now(),
+                date: entrydate,
+                originalDate: entrydate,
+                scheduledate: scheduledate,
+                mcno,
+                itemno: itemno || '',
+                dia: dia || '',
+                gg: gg || '',
+                mctype: mctype || '',
+                orderqty,
+                originalYarnreceived: yarnreceived,
+                yarnreceived,
+                balance,
+                capacity
+            };
+
+            machineData.push(data);
+            renderTable();
+            clearInputs();
+            updateStats();
+            autoSaveToGoogleSheets('ADD');
+            document.getElementById('mcno').focus();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            let dataToDisplay = machineData;
+            if (filteredIndices !== null) {
+                dataToDisplay = filteredIndices.map(i => machineData[i]);
+            }
+            const colCount = 40;
+            if (dataToDisplay.length === 0 && machineData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${colCount}" class="empty-message">📭 No data added yet. Add a machine to get started!</td></tr>`;
+                document.getElementById('statsSection').style.display = 'none';
+                return;
+            }
+            if (dataToDisplay.length === 0 && machineData.length > 0) {
+                tbody.innerHTML = `<tr><td colspan="${colCount}" class="empty-message">❌ No machines match your search</td></tr>`;
+                return;
+            }
+            document.getElementById('statsSection').style.display = 'grid';
+            tbody.innerHTML = dataToDisplay.map((data) => {
+                let row = `
+                    <tr>
+                        <td>${data.date || '-'}</td>
+                        <td>${data.scheduledate || '-'}</td>
+                        <td>${data.mcno}</td>
+                        <td>${data.dia || '-'}</td>
+                        <td>${data.gg || '-'}</td>
+                        <td>${data.itemno || '-'}</td>
+                        <td>${data.mctype || '-'}</td>
+                        <td>${data.orderqty}</td>
+                        <td>${data.yarnreceived}</td>
+                        <td>${data.balance}</td>
+                        <td>${data.capacity}</td>
+                `;
+                for (let dayNum = 1; dayNum <= 30; dayNum++) {
+                    const qty = calculateDailyProduction(dayNum, data.orderqty, data.yarnreceived, data.capacity, data.date, data.scheduledate);
+                    const colorClass = getColorClass(dayNum, data.orderqty, data.yarnreceived, data.capacity, qty, data.date, data.scheduledate);
+                    const displayQty = qty === 0 ? '0' : Math.round(qty);
+                    row += `<td class="${colorClass}">${displayQty}</td>`;
+                }
+                row += `
+                    <td>
+                        <div class="action-buttons">
+                            <button class="edit-btn" onclick="openEditModal(${data.id})">✏️</button>
+                            <button class="delete-btn" onclick="deleteRow(${data.id})">🗑️</button>
+                        </div>
+                    </td>
+                    </tr>
+                `;
+                return row;
+            }).join('');
+        }
+
+        function openEditModal(id) {
+            const data = machineData.find(d => d.id === id);
+            if (!data) return;
+            editingId = id;
+            document.getElementById('modal-entrydate').value = data.date || '';
+            document.getElementById('modal-scheduledate').value = data.scheduledate || '';
+            document.getElementById('modal-mcno').value = data.mcno;
+            document.getElementById('modal-itemno').value = data.itemno || '';
+            document.getElementById('modal-dia').value = data.dia || '';
+            document.getElementById('modal-gg').value = data.gg || '';
+            document.getElementById('modal-mctype').value = data.mctype || '';
+            document.getElementById('modal-orderqty').value = data.orderqty;
+            document.getElementById('modal-yarnreceived').value = data.yarnreceived;
+            document.getElementById('modal-capacity').value = data.capacity;
+            updateBalanceDisplay();
+            document.getElementById('editModal').style.display = 'block';
+            document.getElementById('modal-mcno').focus();
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+            editingId = null;
+        }
+
+        function updateBalanceDisplay() {
+            const orderQty = parseFloat(document.getElementById('modal-orderqty').value) || 0;
+            const yarnReceived = parseFloat(document.getElementById('modal-yarnreceived').value) || 0;
+            const balance = orderQty - yarnReceived;
+            document.getElementById('balanceDisplay').textContent = `${balance.toFixed(1)} kg`;
+        }
+
+        function saveEdit() {
+            const entrydate = document.getElementById('modal-entrydate').value;
+            const scheduledate = document.getElementById('modal-scheduledate').value;
+            const orderqty = parseFloat(document.getElementById('modal-orderqty').value);
+            const yarnreceived = parseFloat(document.getElementById('modal-yarnreceived').value) || 0;
+            const capacity = parseFloat(document.getElementById('modal-capacity').value);
+            const mcno = document.getElementById('modal-mcno').value.trim();
+            const itemno = document.getElementById('modal-itemno').value.trim();
+
+            if (!mcno || !orderqty || !capacity || isNaN(orderqty) || isNaN(capacity)) {
+                alert('⚠️ Please fill in all required fields!');
+                return;
+            }
+            if (yarnreceived > orderqty) {
+                alert('⚠️ Yarn Received cannot exceed Order Qty!');
+                return;
+            }
+
+            const index = machineData.findIndex(d => d.id === editingId);
+            if (index === -1) return;
+
+            const originalDate        = machineData[index].date;
+            const originalMcno        = machineData[index].mcno;
+            const originalOrderqty    = machineData[index].orderqty;
+            const originalYarnreceived = machineData[index].yarnreceived;
+
+            machineData[index] = {
+                id: editingId,
+                date: entrydate || '',
+                originalDate: originalDate,
+                scheduledate: scheduledate || entrydate || '',
+                mcno,
+                itemno: itemno || '',
+                dia: document.getElementById('modal-dia').value || '',
+                gg: document.getElementById('modal-gg').value || '',
+                mctype: document.getElementById('modal-mctype').value || '',
+                orderqty,
+                originalYarnreceived: originalYarnreceived,
+                yarnreceived,
+                balance: orderqty - yarnreceived,
+                capacity
+            };
+
+            renderTable();
+            updateStats();
+            closeEditModal();
+
+            if (sheetId) {
+                showAutoSaveIndicator('saving', 'Saving to Google Sheets...');
+                fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'EDIT',
+                        sheetId: sheetId,
+                        machineData: [{
+                            originalDate:         originalDate,
+                            originalMcno:         originalMcno,
+                            originalOrderqty:     originalOrderqty,
+                            originalYarnreceived: originalYarnreceived,
+                            date:        entrydate || '',
+                            scheduledate: scheduledate || entrydate || '',
+                            mcno,
+                            itemno:   itemno || '',
+                            dia:      document.getElementById('modal-dia').value || '',
+                            gg:       document.getElementById('modal-gg').value || '',
+                            mctype:   document.getElementById('modal-mctype').value || '',
+                            orderqty,
+                            yarnreceived,
+                            balance:  orderqty - yarnreceived,
+                            capacity
+                        }]
+                    })
+                })
+                .then(r => r.json())
+                .then(result => {
+                    if (result.success) {
+                        showAutoSaveIndicator('success', '✅ Saved to Google Sheets!');
+                    } else {
+                        showAutoSaveIndicator('error', '❌ Save failed: ' + result.error);
+                        console.error('Edit save error:', result.error);
+                    }
+                })
+                .catch(() => showAutoSaveIndicator('error', '❌ Connection error'));
+            }
+
+            alert('✅ Machine data updated and saved to Google Sheets!');
+        }
+
+        function deleteRow(id) {
+            if (!confirm('🗑️ Are you sure you want to delete this machine?')) return;
+
+            const deletedItem = machineData.find(d => d.id === id);
+            if (!deletedItem) {
+                alert('❌ Item not found!');
+                return;
+            }
+
+            machineData = machineData.filter(d => d.id !== id);
+
+            if (filteredIndices !== null) {
+                const deletedOriginalIndex = machineData.length;
+                filteredIndices = filteredIndices
+                    .filter(i => machineData[i] !== undefined)
+                    .map(i => i);
+                filteredIndices = null;
+            }
+
+            renderTable();
+            updateStats();
+
+            if (sheetId) {
+                showAutoSaveIndicator('saving', 'Deleting from Google Sheets...');
+                fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'DELETE',
+                        sheetId: sheetId,
+                        machineData: [{
+                            mcno:        deletedItem.mcno,
+                            date:        deletedItem.originalDate || deletedItem.date,
+                            orderqty:    deletedItem.orderqty,
+                            yarnreceived: deletedItem.yarnreceived
+                        }]
+                    })
+                })
+                .then(r => r.json())
+                .then(result => {
+                    if (result.success) {
+                        showAutoSaveIndicator('success', '✅ Deleted from Google Sheets!');
+                    } else {
+                        showAutoSaveIndicator('error', '❌ Delete failed: ' + result.error);
+                        console.error('Delete error:', result.error);
+                    }
+                })
+                .catch(() => showAutoSaveIndicator('error', '❌ Connection error'));
+            }
+        }
+
+        function clearInputs() {
+            const today = new Date();
+            const formattedDate = today.toISOString().split('T')[0];
+            document.getElementById('entrydate').value = formattedDate;
+            document.getElementById('scheduledate').value = formattedDate;
+            document.getElementById('mcno').value = '';
+            document.getElementById('itemno').value = '';
+            document.getElementById('dia').value = '';
+            document.getElementById('gg').value = '';
+            document.getElementById('mctype').value = '';
+            document.getElementById('orderqty').value = '';
+            document.getElementById('yarnreceived').value = '';
+            document.getElementById('capacity').value = '';
+        }
+
+        function mapRowToMachine(row, index) {
+            return {
+                id: Date.now() + index + Math.floor(Math.random() * 1000),
+                date: row.date || '',
+                originalDate: row.date || '',
+                scheduledate: row.scheduledate || row.date || '',
+                mcno: row.mcno || '',
+                itemno: row.itemno || '',
+                dia: row.dia || '',
+                gg: row.gg || '',
+                mctype: row.mctype || '',
+                orderqty: parseFloat(row.orderqty) || 0,
+                originalYarnreceived: parseFloat(row.yarnreceived) || 0,
+                yarnreceived: parseFloat(row.yarnreceived) || 0,
+                balance: parseFloat(row.balance) || 0,
+                capacity: parseFloat(row.capacity) || 0
+            };
+        }
+
+        function performSearch() {
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            if (!searchTerm) {
+                alert('Please enter a search term!');
+                return;
+            }
+            showAutoSaveIndicator('saving', 'Searching Google Sheets...');
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: 'LOAD', sheetId: sheetId })
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success && result.machineData && result.machineData.length > 0) {
+                    machineData = result.machineData.map((row, i) => mapRowToMachine(row, i));
+
+                    filteredIndices = machineData
+                        .map((data, index) => ({ data, index }))
+                        .filter(({ data }) =>
+                            (data.mcno && data.mcno.toLowerCase().includes(searchTerm)) ||
+                            (data.date && data.date.toString().includes(searchTerm)) ||
+                            (data.itemno && data.itemno.toLowerCase().includes(searchTerm)) ||
+                            (data.dia && data.dia.toString().includes(searchTerm)) ||
+                            (data.gg && data.gg.toString().includes(searchTerm)) ||
+                            (data.mctype && data.mctype.toLowerCase().includes(searchTerm)) ||
+                            (data.orderqty && data.orderqty.toString().includes(searchTerm)) ||
+                            (data.yarnreceived && data.yarnreceived.toString().includes(searchTerm)) ||
+                            (data.capacity && data.capacity.toString().includes(searchTerm))
+                        )
+                        .map(({ index }) => index);
+
+                    if (filteredIndices.length === 0) {
+                        showAutoSaveIndicator('error', 'No results found for: ' + searchTerm);
+                        filteredIndices = null;
+                        machineData = [];
+                    } else {
+                        showAutoSaveIndicator('success', '✅ Found ' + filteredIndices.length + ' result(s)!');
+                    }
+                    renderTable();
+                    updateStats();
+                } else {
+                    showAutoSaveIndicator('error', '❌ No data in Google Sheet!');
+                }
+            })
+            .catch(error => {
+                showAutoSaveIndicator('error', '❌ Connection error');
+                console.error('Search error:', error);
+            });
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            filteredIndices = null;
+            renderTable();
+            updateStats();
+        }
+
+        function updateStats() {
+            const uniqueMachines = new Set(machineData.map(d => d.mcno));
+            document.getElementById('totalMachines').textContent = uniqueMachines.size;
+            document.getElementById('totalOrders').textContent = Math.round(machineData.reduce((sum, d) => sum + d.orderqty, 0));
+            document.getElementById('totalReceived').textContent = Math.round(machineData.reduce((sum, d) => sum + d.yarnreceived, 0));
+            document.getElementById('totalBalance').textContent = Math.round(machineData.reduce((sum, d) => sum + d.balance, 0));
+        }
+
+        const machineDatabase = [
+            { mcno: "A06", dia: 26 }, { mcno: "A09", dia: 26 }, { mcno: "A10", dia: 26 },
+            { mcno: "A12", dia: 26 }, { mcno: "A11", dia: 26 }, { mcno: "A13", dia: 26 },
+            { mcno: "A17", dia: 30 }, { mcno: "A18", dia: 30 }, { mcno: "A20", dia: 30 },
+            { mcno: "A14", dia: 30 }, { mcno: "A19", dia: 30 }, { mcno: "A04", dia: 30 },
+            { mcno: "A05", dia: 30 }, { mcno: "A07", dia: 30 }, { mcno: "A15", dia: 30 },
+            { mcno: "A16", dia: 30 }, { mcno: "F01", dia: 26 }, { mcno: "F02", dia: 26 },
+            { mcno: "F03", dia: 26 }, { mcno: "F05", dia: 26 }, { mcno: "F07", dia: 30 },
+            { mcno: "F08", dia: 30 }, { mcno: "F09", dia: 30 }, { mcno: "F06", dia: 30 },
+            { mcno: "F10", dia: 30 }, { mcno: "F14", dia: 30 }, { mcno: "F04", dia: 30 },
+            { mcno: "T01", dia: 26 }, { mcno: "T02", dia: 26 }, { mcno: "T03", dia: 26 },
+            { mcno: "T04", dia: 26 }, { mcno: "A08", dia: 30 }, { mcno: "T09", dia: 30 },
+            { mcno: "T07", dia: 30 }, { mcno: "T11", dia: 30 }, { mcno: "F11", dia: 30 },
+            { mcno: "T08", dia: 30 }, { mcno: "T10", dia: 30 }, { mcno: "A01", dia: 34 },
+            { mcno: "A02", dia: 34 }, { mcno: "A03", dia: 34 }, { mcno: "F13", dia: 34 },
+            { mcno: "T05", dia: 34 }, { mcno: "T06", dia: 34 }, { mcno: "F12", dia: 34 },
+            { mcno: "O01", dia: 30 }, { mcno: "O02", dia: 30 }, { mcno: "O03", dia: 30 },
+            { mcno: "O04", dia: 30 }, { mcno: "O05", dia: 30 }, { mcno: "O06", dia: 30 },
+            { mcno: "O07", dia: 30 }, { mcno: "O08", dia: 30 }, { mcno: "R04", dia: 30 },
+            { mcno: "R01", dia: 30 }, { mcno: "R07", dia: 30 }, { mcno: "R02", dia: 34 },
+            { mcno: "R03", dia: 34 }, { mcno: "R05", dia: 34 }, { mcno: "R06", dia: 34 },
+            { mcno: "R11", dia: 36 }, { mcno: "R12", dia: 36 }, { mcno: "R08", dia: 34 },
+            { mcno: "R09", dia: 34 }, { mcno: "R10", dia: 34 }, { mcno: "IL01", dia: 30 },
+            { mcno: "IL02", dia: 30 }
+        ];
+
+        function initializeMCnoDropdown() {
+            const datalist = document.getElementById('mcnos');
+            datalist.innerHTML = '';
+            machineDatabase.forEach((machine) => {
+                const option = document.createElement('option');
+                option.value = machine.mcno;
+                datalist.appendChild(option);
+            });
+        }
+
+        document.getElementById('mcno').addEventListener('change', function() {
+            const selectedMcno = this.value.toUpperCase();
+            const machine = machineDatabase.find(m => m.mcno === selectedMcno);
+            if (machine) {
+                document.getElementById('dia').value = machine.dia;
+                document.getElementById('gg').focus();
+            }
+        });
+
+        initializeMCnoDropdown();
+
+        function loadFromGoogleSheets() {
+            if (!sheetId) return;
+            showAutoSaveIndicator('saving', 'Loading data...');
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: 'LOAD', sheetId: sheetId })
+            })
+            .then(response => response.json())
+            .then(result => {
+                if (result.success && result.machineData && result.machineData.length > 0) {
+                    machineData = result.machineData.map((row, i) => mapRowToMachine(row, i));
+                    renderTable();
+                    updateStats();
+                    showAutoSaveIndicator('success', '✅ Loaded ' + machineData.length + ' entries!');
+                } else {
+                    showAutoSaveIndicator('success', '✅ Connected! No data yet.');
+                }
+            })
+            .catch(error => {
+                console.error('Load error:', error);
+                showAutoSaveIndicator('error', '❌ Could not load data');
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const orderQtyInput = document.getElementById('modal-orderqty');
+            const yarnReceivedInput = document.getElementById('modal-yarnreceived');
+            if (orderQtyInput) orderQtyInput.addEventListener('input', updateBalanceDisplay);
+            if (yarnReceivedInput) yarnReceivedInput.addEventListener('input', updateBalanceDisplay);
+            initializeDatePicker();
+        });
+
+        window.addEventListener('click', (event) => {
+            const setupModal = document.getElementById('setupModal');
+            const editModal = document.getElementById('editModal');
+            if (event.target === setupModal) closeSetupModal();
+            if (event.target === editModal) closeEditModal();
+        });
+
+        const mctypeInput = document.getElementById("mctype");
+        const mctypeOptions = document.querySelectorAll("#mctypes option");
+        mctypeInput.addEventListener("keydown", function(e) {
+            if (e.key === "Enter") {
+                let typed = mctypeInput.value.toLowerCase();
+                for (let option of mctypeOptions) {
+                    if (option.value.toLowerCase().startsWith(typed)) {
+                        mctypeInput.value = option.value;
+                        break;
+                    }
+                }
+                e.preventDefault();
+            }
+        });
+
+        const inputs = [
+            document.getElementById('entrydate'),
+            document.getElementById('scheduledate'),
+            document.getElementById('mcno'),
+            document.getElementById('dia'),
+            document.getElementById('gg'),
+            document.getElementById('itemno'),
+            document.getElementById('mctype'),
+            document.getElementById('orderqty'),
+            document.getElementById('yarnreceived'),
+            document.getElementById('capacity')
+        ];
+
+        inputs.forEach((input, index) => {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (index < inputs.length - 1) {
+                        inputs[index + 1].focus();
+                    } else {
+                        addRow();
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
